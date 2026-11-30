@@ -19,7 +19,6 @@ from .inventory import GameInventory, InventoryError
 from .refresh import (
     ReconciliationFailed,
     async_refresh_and_reconcile,
-    async_refresh_artwork_serialized,
 )
 
 ATTR_CONFIG_ENTRY_ID = "config_entry_id"
@@ -148,8 +147,9 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 "Artwork refresh service selected config entry %s; invoking coordinator",
                 entry_id,
             )
-            # Share the collection refresh lock; reconcile the refreshed collection normally.
-            await async_refresh_artwork_serialized(
+            # Artwork refresh also fetches collection data, so wait for its
+            # coordinator-triggered inventory reconciliation before reporting success.
+            await _refresh_and_reconcile(
                 entry_data, entry_data["coordinator"].async_refresh_artwork
             )
         except Exception as err:
