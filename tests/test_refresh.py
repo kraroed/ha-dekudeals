@@ -265,7 +265,7 @@ def test_previous_background_failure_does_not_fail_later_successful_refresh():
             raise OSError("earlier background reconciliation failed")
 
         tracker.add(asyncio.create_task(previous_failure()))
-        await asyncio.sleep(0)
+        await tracker.async_wait()
         assert tracker.failures
         assert tracker.sequence == 1
 
