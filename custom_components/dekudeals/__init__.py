@@ -80,6 +80,8 @@ async def async_setup_entry(hass: HomeAssistant, entry) -> bool:
         async_dispatcher_send(hass, f"{DOMAIN}_{entry.entry_id}_inventory_updated")
 
     def _handle_coordinator_update() -> None:
+        if entry_data.get("suppress_reconciliation"):
+            return
         task = hass.async_create_task(_async_reconcile_updated_collection())
         entry_data["reconciliation_task"] = task
         tracker.add(task)
