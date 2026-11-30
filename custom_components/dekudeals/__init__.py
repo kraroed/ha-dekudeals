@@ -17,6 +17,7 @@ from .const import (
     DOMAIN,
 )
 from .coordinator import DekuDealsCoordinator
+from .config_helpers import get_collection_fallback
 from .inventory import GameInventory
 from .lifecycle import ReconciliationTaskTracker
 from .services import async_setup_services
@@ -40,9 +41,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry) -> bool:
     """Set up a live collection and its persistent physical inventory."""
     collection_url = entry.data[CONF_COLLECTION_URL]
-    fallback_json = entry.options.get(
-        CONF_COLLECTION_JSON, entry.data.get(CONF_COLLECTION_JSON)
-    )
+    fallback_json = get_collection_fallback(entry.data, entry.options)
     coordinator = DekuDealsCoordinator(
         hass,
         collection_url,
