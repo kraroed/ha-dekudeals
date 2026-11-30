@@ -21,6 +21,19 @@ async def async_refresh_and_reconcile(
         # Preserve coordinator/network exceptions as refresh errors. Only the
         # separately awaited inventory task is translated to reconciliation failure.
         await refresh_method()
+        tracker = entry_data.get("reconciliation_tracker")
+        if tracker is not None:
+            failures = await tracker.async_wait()
+            if failures:
+                raise ReconciliationFailed(
+                    "The collection refreshed, but inventory reconciliation failed."
+                ) from failures[0]
+            return
+
+        # Keep the helper independently testable and compatible with callers
+        # that do not own a lifecycle tracker. Production config entries always
+        # use the tracker so overlapping coordinator updates cannot overwrite
+        # the task awaited by this service.
         task = entry_data.get("reconciliation_task")
         if task is not None:
             try:
