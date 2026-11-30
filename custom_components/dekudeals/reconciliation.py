@@ -118,31 +118,49 @@ def build_reconciliation_plan(
         # When an identical source-row fingerprint shrinks, there is no safe
         # way to know which physical copy remains. Growth is handled below:
         # creating an extra copy is allowed only after explicit confirmation.
-        changed_duplicate_bucket = any(
-            old_by_fingerprint.get(fingerprint)
+        shrinking_fingerprints = {
+            fingerprint
+            for fingerprint in set(old_by_fingerprint) | set(new_by_fingerprint)
+            if old_by_fingerprint.get(fingerprint)
             and new_by_fingerprint.get(fingerprint)
             and len(old_by_fingerprint[fingerprint]) > len(new_by_fingerprint[fingerprint])
-            for fingerprint in set(old_by_fingerprint) | set(new_by_fingerprint)
-        )
-        if changed_duplicate_bucket:
-            ambiguous.update(old["copy_id"] for old in existing)
-            for old in existing:
-                updates[old["copy_id"]] = {
-                    "needs_review": True,
-                    "review_reason": "duplicate_count_changed",
-                }
-            continue
+        }
 
+        # Only copies in a shrinking identical-row bucket are ambiguous.
+        # Preserve exact associations in every unaffected fingerprint bucket.
         remaining_old: list[dict[str, Any]] = []
         remaining_new: list[dict[str, Any]] = []
         for fingerprint in set(old_by_fingerprint) | set(new_by_fingerprint):
-            old_rows = sorted(old_by_fingerprint.get(fingerprint, []), key=lambda row: row["copy_id"])
+            old_rows = sorted(
+                old_by_fingerprint.get(fingerprint, []),
+                key=lambda row: row["copy_id"],
+            )
             new_rows = new_by_fingerprint.get(fingerprint, [])
+            if fingerprint in shrinking_fingerprints:
+                for old in old_rows:
+                    ambiguous.add(old["copy_id"])
+                    updates[old["copy_id"]] = {
+                        "needs_review": True,
+                        "review_reason": "duplicate_count_changed",
+                    }
+                # Do not pair or create from an ambiguous shrinking bucket.
+                continue
             matched_count = min(len(old_rows), len(new_rows))
             for old, new in zip(old_rows[:matched_count], new_rows[:matched_count]):
                 apply_match(old, new)
             remaining_old.extend(old_rows[matched_count:])
             remaining_new.extend(new_rows[matched_count:])
+
+        # If another bucket shrank, do not use residual rows from other
+        # fingerprints to guess a cross-bucket reassignment.
+        if shrinking_fingerprints:
+            for old in remaining_old:
+                ambiguous.add(old["copy_id"])
+                updates[old["copy_id"]] = {
+                    "needs_review": True,
+                    "review_reason": "duplicate_count_changed",
+                }
+            continue
 
         # One unmatched old row and one unmatched new row is an unambiguous
         # changed snapshot. Multiple residual candidates are not.

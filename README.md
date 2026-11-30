@@ -4,7 +4,7 @@ A Home Assistant custom integration for synchronizing a public DekuDeals collect
 
 **Next beta candidate under preparation: 0.4.24-beta.2 (not yet published).**
 
-The existing `v0.4.24-beta.1` release tag points to the older main-branch commit, whose manifest still reports `0.4.22`; it does not contain the inventory-persistence and reconciliation fixes proposed in PR #34. Do not use that tag to validate those fixes. The `0.4.24-beta.2` candidate is now on `main` (commit `787766738dd411d948041bf07c79007ba16eb163`); its post-merge Python tests, Home Assistant validation, and HACS validation all pass. It includes the reviewed inventory-persistence, reconciliation, cooldown, and regression-test changes. It remains a beta because the public DekuDeals JSON export is undocumented and live Home Assistant OS validation is still required. This remains a beta because the public DekuDeals JSON export is undocumented and live Home Assistant OS validation is still required.
+The existing `v0.4.24-beta.1` release tag points to the older main-branch commit, whose manifest still reports `0.4.22`; it does not contain the inventory-persistence and reconciliation fixes proposed in PR #34. Do not use that tag to validate those fixes. The `0.4.24-beta.2` candidate is now on `main` (commit `787766738dd411d948041bf07c79007ba16eb163`); its post-merge Python tests, Home Assistant validation, and HACS validation all pass. It includes the reviewed inventory-persistence, reconciliation, cooldown, and regression-test changes. This PR adds the artwork-refresh coordination, refresh-scoped reconciliation handling, bounded failure diagnostics, and related regression coverage described below. It remains a beta because the public DekuDeals JSON export is undocumented and live Home Assistant OS validation is still required.
 
 Version 0.4.21 improves artwork coverage for DLC and makes TheGamesDB lookup outcomes diagnosable. DLC parent artwork inheritance now resolves missing or `Unknown` item platforms using the configured console, and only reuses a verified parent cover from the same platform. TheGamesDB lookups now expose explicit per-item statuses for missing API keys, platform mapping, provider/network failures, exact-title misses, and covers that fail verification. Transient failures remain eligible for retry, while definitive misses retain their retry interval. The Artwork URL Coverage sensor now includes bounded counts and samples grouped by lookup status.
 
@@ -28,7 +28,7 @@ Version 0.4.10 restores TheGamesDB artwork through the signed, same-origin Home 
 
 Version 0.4.8 serves TheGamesDB front-cover images through a signed, same-origin Home Assistant endpoint. This avoids direct CDN image requests from the Home Assistant app while restricting the proxy to approved HTTPS front-cover URLs. Redirects are disabled, and image content type and response size are checked. The original cached image URLs, collection data, and physical inventory remain unchanged.
 
-Version 0.4.7 improves TheGamesDB front-cover selection and adds the `dekudeals.refresh_artwork` service to retry cached artwork lookups on demand. The artwork refresh preserves collection data, physical inventory, descriptions, and previously verified covers. Metadata enrichment now processes up to 50 items per refresh. TheGamesDB HTTP errors are logged with their status code without exposing API credentials.
+Version 0.4.7 improves TheGamesDB front-cover selection and adds the `dekudeals.refresh_artwork` service to retry cached artwork lookups on demand. Artwork refresh runs a normal collection refresh to apply newly enriched collection data. It preserves locally stored physical-copy records, loans, lending history, and previously verified covers unless their source data is explicitly updated. Metadata enrichment now processes up to 50 items per refresh. TheGamesDB HTTP errors are logged with their status code without exposing API credentials.
 
 Version 0.4.3 excludes large collection and inventory list attributes from Recorder history. These attributes remain available in live entity state for the Lovelace card, while count values and small status attributes continue to be recorded.
 
@@ -143,7 +143,7 @@ Sensor attributes expose bounded lists (up to 500 records) and include a truncat
 All services accept an optional `config_entry_id` when multiple collections are configured.
 
 - `dekudeals.refresh_collection` — fetch the latest public export and reconcile inventory.
-- `dekudeals.refresh_artwork` — retry cached artwork lookups without clearing collection data or physical inventory.
+- `dekudeals.refresh_artwork` — retry cached artwork lookups. This invokes a normal collection refresh so newly enriched collection data is reconciled; locally stored physical-copy details, active loans, and lending history remain preserved.
 - `dekudeals.register_copy` — register a physical copy not represented by the export (`game`, optional `platform`, `notes`).
 - `dekudeals.lend_game` — lend a copy (`copy_id`, `borrower`, optional `due_date` in YYYY-MM-DD format and `notes`).
 - `dekudeals.return_game` — return a loan (`copy_id`).
