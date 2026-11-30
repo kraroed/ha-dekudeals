@@ -107,9 +107,12 @@ class DekuDealsOptionsFlow(config_entries.OptionsFlow):
             except CollectionImportError:
                 errors["base"] = "invalid_export"
             else:
-                options = {CONF_THEGAMESDB_API_KEY: api_key}
-                if fallback_json:
-                    options[CONF_COLLECTION_JSON] = fallback_json
+                # Persist an explicit empty value when the user clears the
+                # fallback. Otherwise setup falls back to the original entry data.
+                options = {
+                    CONF_COLLECTION_JSON: fallback_json,
+                    CONF_THEGAMESDB_API_KEY: api_key,
+                }
                 return self.async_create_entry(title="", data=options)
 
         current_json = self.config_entry.options.get(
