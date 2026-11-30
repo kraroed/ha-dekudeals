@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import aiohttp
+import asyncio
 import logging
 import voluptuous as vol
 from urllib.parse import urlparse
@@ -144,9 +145,15 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 "Artwork refresh service selected config entry %s; invoking coordinator",
                 entry_id,
             )
-            await _refresh_and_reconcile(
-                entry_data, entry_data["coordinator"].async_refresh_artwork
-            )
+            # Serialize against manual collection refreshes. Artwork refresh
+            # updates coordinator data but must not reconcile physical inventory.
+            refresh_lock = entry_data.setdefault("refresh_lock", asyncio.Lock())
+            async with refresh_lock:
+                entry_data["suppress_reconciliation"] = True
+                try:
+                    await entry_data["coordinator"].async_refresh_artwork()
+                finally:
+                    entry_data["suppress_reconciliation"] = False
         except Exception as err:
             _LOGGER.exception("Artwork refresh service failed")
             persistent_notification.async_create(
