@@ -2,9 +2,9 @@
 
 A Home Assistant custom integration for synchronizing a public DekuDeals collection and tracking physical game copies and loans.
 
-**Release: 0.4.22**
+**Next beta candidate under preparation: 0.4.24-beta.2 (not yet published).**
 
-Version 0.4.22 is the corrective release for the previously published 0.4.21 tag, which pointed to the pre-diagnostics source commit. This release includes the platform-aware DLC artwork inheritance and detailed TheGamesDB lookup diagnostics described below. Install 0.4.22 to ensure those changes are actually present.
+The existing `v0.4.24-beta.1` release tag points to the older main-branch commit, whose manifest still reports `0.4.22`; it does not contain the inventory-persistence and reconciliation fixes proposed in PR #34. Do not use that tag to validate those fixes. The next candidate is `0.4.24-beta.2`, which will include the reviewed fixes and additional regression coverage after this pull request is merged and its exact commit passes CI. This remains a beta because the public DekuDeals JSON export is undocumented and live Home Assistant OS validation is still required.
 
 Version 0.4.21 improves artwork coverage for DLC and makes TheGamesDB lookup outcomes diagnosable. DLC parent artwork inheritance now resolves missing or `Unknown` item platforms using the configured console, and only reuses a verified parent cover from the same platform. TheGamesDB lookups now expose explicit per-item statuses for missing API keys, platform mapping, provider/network failures, exact-title misses, and covers that fail verification. Transient failures remain eligible for retry, while definitive misses retain their retry interval. The Artwork URL Coverage sensor now includes bounded counts and samples grouped by lookup status.
 
@@ -149,6 +149,7 @@ All services accept an optional `config_entry_id` when multiple collections are 
 - `dekudeals.return_game` — return a loan (`copy_id`).
 - `dekudeals.update_inventory` — update copy notes (`copy_id`, `notes`).
 - `dekudeals.resolve_inventory_match` — resolve a review item (`copy_id`, `resolution`: `present`, `not_present`, or `manual`).
+- `dekudeals.diagnose_artwork` — test a selected game's TheGamesDB CDN image from the Home Assistant host and create a diagnostic notification (`game_name`, optional `config_entry_id`; defaults to **Bluey**).
 
 Only physical copies can be lent. Digital collection entries are not added to physical inventory.
 
