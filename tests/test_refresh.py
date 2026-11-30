@@ -253,3 +253,61 @@ def test_refresh_reports_failure_from_non_latest_reconciliation_task():
             await async_refresh_and_reconcile(entry_data, refresh)
 
     asyncio.run(asyncio.wait_for(run(), timeout=5))
+
+
+
+def test_previous_background_failure_does_not_fail_later_successful_refresh():
+    async def run():
+        tracker = ReconciliationTaskTracker()
+        entry_data = {"reconciliation_tracker": tracker}
+
+        async def previous_failure():
+            raise OSError("earlier background reconciliation failed")
+
+        tracker.add(asyncio.create_task(previous_failure()))
+        await asyncio.sleep(0)
+        assert tracker.failures
+        assert tracker.sequence == 1
+
+        async def refresh():
+            async def reconcile():
+                await asyncio.sleep(0)
+
+            schedule_reconciliation_update(
+                entry_data, asyncio.create_task, reconcile, tracker.add
+            )
+
+        await async_refresh_and_reconcile(entry_data, refresh)
+        assert tracker.sequence == 2
+        assert tracker.failures  # Retained only as bounded diagnostics.
+    
+    asyncio.run(asyncio.wait_for(run(), timeout=5))
+
+
+def test_refresh_reports_only_failures_scheduled_after_its_start():
+    async def run():
+        tracker = ReconciliationTaskTracker()
+        entry_data = {"reconciliation_tracker": tracker}
+        old_started = asyncio.Event()
+        release_old = asyncio.Event()
+
+        async def old_background_task():
+            old_started.set()
+            await release_old.wait()
+            raise OSError("older background reconciliation failed")
+
+        tracker.add(asyncio.create_task(old_background_task()))
+        await old_started.wait()
+
+        async def refresh():
+            async def current_reconciliation():
+                await asyncio.sleep(0)
+
+            schedule_reconciliation_update(
+                entry_data, asyncio.create_task, current_reconciliation, tracker.add
+            )
+            release_old.set()
+
+        await async_refresh_and_reconcile(entry_data, refresh)
+
+    asyncio.run(asyncio.wait_for(run(), timeout=5))
