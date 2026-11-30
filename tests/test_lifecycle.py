@@ -46,3 +46,23 @@ def test_unload_drains_failed_tasks_without_leaking_task_exceptions():
         assert not tracker.tasks
 
     asyncio.run(asyncio.wait_for(run(), timeout=5))
+
+
+
+def test_completed_failure_history_is_bounded():
+    async def run():
+        tracker = ReconciliationTaskTracker()
+
+        async def fail(index):
+            raise RuntimeError(f"simulated failure {index}")
+
+        for index in range(tracker._MAX_RECORDED_FAILURES + 10):
+            tracker.add(asyncio.create_task(fail(index)))
+        await asyncio.sleep(0)
+        assert not tracker.tasks
+        assert len(tracker.failures) == tracker._MAX_RECORDED_FAILURES
+        assert tracker.failures[-1][1].args == (
+            f"simulated failure {tracker._MAX_RECORDED_FAILURES + 9}",
+        )
+
+    asyncio.run(asyncio.wait_for(run(), timeout=5))
