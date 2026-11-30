@@ -38,9 +38,17 @@ class ReconciliationTaskTracker:
             if not done_task.cancelled():
                 error = done_task.exception()
                 if error is not None:
-                    self.failures.append((sequence, error))
+                    self._record_failure(sequence, error)
 
         task.add_done_callback(_finished)
+
+    def _record_failure(self, sequence: int, error: BaseException) -> None:
+        """Retain the newest failures even when older tasks finish late."""
+        recent = sorted(
+            (*self.failures, (sequence, error)),
+            key=lambda failure: failure[0],
+        )[-self._MAX_RECORDED_FAILURES :]
+        self.failures = deque(recent, maxlen=self._MAX_RECORDED_FAILURES)
 
     async def async_wait(self, since_sequence: int | None = None) -> list[BaseException]:
         """Wait for matching work and return its failures.
