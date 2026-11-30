@@ -58,7 +58,7 @@ def test_completed_failure_history_is_bounded():
 
         for index in range(tracker._MAX_RECORDED_FAILURES + 10):
             tracker.add(asyncio.create_task(fail(index)))
-        await asyncio.sleep(0)
+        await tracker.async_wait()
         assert not tracker.tasks
         assert len(tracker.failures) == tracker._MAX_RECORDED_FAILURES
         assert tracker.failures[-1][1].args == (
