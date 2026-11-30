@@ -7,7 +7,7 @@ import pytest
 from custom_components.dekudeals.refresh import (
     ReconciliationFailed,
     async_refresh_and_reconcile,
-    async_refresh_artwork_without_reconciliation,
+    async_refresh_artwork_serialized,
 )
 
 
@@ -95,7 +95,7 @@ def test_collection_refresh_failure_is_not_misreported_as_reconciliation_failure
 
 
 
-def test_artwork_refresh_does_not_reconcile_or_mutate_inventory():
+def test_artwork_refresh_allows_coordinator_reconciliation_listener():
     async def run():
         inventory = {"copies": [{"copy_id": "copy-1", "notes": "preserve"}]}
         original_inventory = {"copies": [{"copy_id": "copy-1", "notes": "preserve"}]}
@@ -103,22 +103,22 @@ def test_artwork_refresh_does_not_reconcile_or_mutate_inventory():
         reconciliation_calls = []
 
         async def artwork_refresh():
-            # This is the coordinator update-listener boundary. The listener
-            # must observe suppression and skip scheduling reconciliation.
-            if not entry_data.get("suppress_reconciliation"):
-                reconciliation_calls.append("scheduled")
+            # The artwork request also refreshes collection data. The normal
+            # coordinator listener must still schedule reconciliation.
+            reconciliation_calls.append("scheduled")
 
-        await async_refresh_artwork_without_reconciliation(entry_data, artwork_refresh)
+        await async_refresh_artwork_serialized(entry_data, artwork_refresh)
 
-        assert reconciliation_calls == []
+        assert reconciliation_calls == ["scheduled"]
+        # The orchestration helper itself never mutates inventory.
         assert inventory == original_inventory
-        assert entry_data["suppress_reconciliation"] is False
+        assert "suppress_reconciliation" not in entry_data
         assert "reconciliation_task" not in entry_data
 
     asyncio.run(asyncio.wait_for(run(), timeout=5))
 
 
-def test_artwork_refresh_shares_collection_lock_and_restores_suppression_on_error():
+def test_artwork_refresh_shares_collection_lock_and_propagates_errors():
     async def run():
         entry_data = {}
         entered = asyncio.Event()
@@ -131,7 +131,7 @@ def test_artwork_refresh_shares_collection_lock_and_restores_suppression_on_erro
             order.append("artwork")
 
         artwork = asyncio.create_task(
-            async_refresh_artwork_without_reconciliation(entry_data, artwork_refresh)
+            async_refresh_artwork_serialized(entry_data, artwork_refresh)
         )
         await entered.wait()
 
@@ -148,15 +148,15 @@ def test_artwork_refresh_shares_collection_lock_and_restores_suppression_on_erro
         release.set()
         await asyncio.gather(artwork, collection)
         assert order == ["artwork", "collection"]
-        assert entry_data["suppress_reconciliation"] is False
+        assert "suppress_reconciliation" not in entry_data
 
         async def failing_artwork():
             raise RuntimeError("artwork provider failed")
 
         with pytest.raises(RuntimeError, match="artwork provider failed"):
-            await async_refresh_artwork_without_reconciliation(
+            await async_refresh_artwork_serialized(
                 entry_data, failing_artwork
             )
-        assert entry_data["suppress_reconciliation"] is False
+        assert "suppress_reconciliation" not in entry_data
 
     asyncio.run(asyncio.wait_for(run(), timeout=5))
