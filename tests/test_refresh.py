@@ -4,6 +4,7 @@ import asyncio
 
 import pytest
 
+from custom_components.dekudeals.lifecycle import ReconciliationTaskTracker
 from custom_components.dekudeals.refresh import (
     ReconciliationFailed,
     async_refresh_and_reconcile,
@@ -178,5 +179,77 @@ def test_artwork_refresh_shares_collection_lock_and_propagates_errors():
         with pytest.raises(RuntimeError, match="artwork provider failed"):
             await async_refresh_and_reconcile(entry_data, failing_artwork)
         assert "suppress_reconciliation" not in entry_data
+
+    asyncio.run(asyncio.wait_for(run(), timeout=5))
+
+
+
+def test_refresh_waits_for_every_coordinator_reconciliation_task():
+    async def run():
+        tracker = ReconciliationTaskTracker()
+        entry_data = {"reconciliation_tracker": tracker}
+        first_started = asyncio.Event()
+        second_started = asyncio.Event()
+        release_first = asyncio.Event()
+        release_second = asyncio.Event()
+        completed = []
+
+        async def first():
+            first_started.set()
+            await release_first.wait()
+            completed.append("first")
+
+        async def second():
+            second_started.set()
+            await release_second.wait()
+            completed.append("second")
+
+        async def refresh():
+            schedule_reconciliation_update(
+                entry_data, asyncio.create_task, first, tracker.add
+            )
+            schedule_reconciliation_update(
+                entry_data, asyncio.create_task, second, tracker.add
+            )
+            await first_started.wait()
+            await second_started.wait()
+
+        service = asyncio.create_task(async_refresh_and_reconcile(entry_data, refresh))
+        await asyncio.sleep(0)
+        assert not service.done()
+        release_first.set()
+        await asyncio.sleep(0)
+        assert not service.done()
+        assert completed == ["first"]
+        release_second.set()
+        await service
+        assert set(completed) == {"first", "second"}
+        assert not tracker.tasks
+
+    asyncio.run(asyncio.wait_for(run(), timeout=5))
+
+
+def test_refresh_reports_failure_from_non_latest_reconciliation_task():
+    async def run():
+        tracker = ReconciliationTaskTracker()
+        entry_data = {"reconciliation_tracker": tracker}
+
+        async def failing():
+            raise OSError("first reconciliation failed")
+
+        async def succeeding():
+            await asyncio.sleep(0)
+
+        async def refresh():
+            schedule_reconciliation_update(
+                entry_data, asyncio.create_task, failing, tracker.add
+            )
+            schedule_reconciliation_update(
+                entry_data, asyncio.create_task, succeeding, tracker.add
+            )
+            await asyncio.sleep(0)
+
+        with pytest.raises(ReconciliationFailed, match="inventory reconciliation failed"):
+            await async_refresh_and_reconcile(entry_data, refresh)
 
     asyncio.run(asyncio.wait_for(run(), timeout=5))
