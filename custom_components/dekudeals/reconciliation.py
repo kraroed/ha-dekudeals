@@ -115,15 +115,14 @@ def build_reconciliation_plan(
         for new in incoming:
             new_by_fingerprint[new["fingerprint"]].append(new)
 
-        # When an identical source-row fingerprint shrinks, there is no safe
-        # way to know which physical copy remains. Growth is handled below:
-        # creating an extra copy is allowed only after explicit confirmation.
+        # A fingerprint bucket that loses rows, including a drop to zero,
+        # is ambiguous. Do not let its old copies be paired with newly appearing
+        # rows from another fingerprint bucket.
         shrinking_fingerprints = {
             fingerprint
             for fingerprint in set(old_by_fingerprint) | set(new_by_fingerprint)
             if old_by_fingerprint.get(fingerprint)
-            and new_by_fingerprint.get(fingerprint)
-            and len(old_by_fingerprint[fingerprint]) > len(new_by_fingerprint[fingerprint])
+            and len(old_by_fingerprint[fingerprint]) > len(new_by_fingerprint.get(fingerprint, []))
         }
 
         # Only copies in a shrinking identical-row bucket are ambiguous.
