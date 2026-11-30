@@ -273,3 +273,39 @@ def test_multiple_changed_duplicate_fingerprints_are_flagged_not_paired():
         plan["updates"][copy_id]["review_reason"] == "duplicate_count_changed"
         for copy_id in copies
     )
+
+
+def test_shrinking_fingerprint_does_not_flag_unchanged_fingerprint_bucket():
+    old_rows = [
+        _item(added_at="2026-01-01"),
+        _item(added_at="2026-01-01"),
+        _item(added_at="2026-02-01"),
+    ]
+    initial = build_reconciliation_plan(old_rows, {})
+    identity = initial["creates"][0]["identity"]
+    fingerprints = {row["added_at"]: row["fingerprint"] for row in initial["creates"]}
+    copies = {
+        "copy-a": {
+            **_copy("copy-a", identity),
+            "source_fingerprint": fingerprints["2026-01-01"],
+        },
+        "copy-b": {
+            **_copy("copy-b", identity),
+            "source_fingerprint": fingerprints["2026-01-01"],
+        },
+        "copy-c": {
+            **_copy("copy-c", identity),
+            "source_fingerprint": fingerprints["2026-02-01"],
+        },
+    }
+
+    plan = build_reconciliation_plan(
+        [_item(added_at="2026-01-01"), _item(added_at="2026-02-01")],
+        copies,
+    )
+
+    assert plan["ambiguous"] == {"copy-a", "copy-b"}
+    assert plan["updates"]["copy-a"]["needs_review"] is True
+    assert plan["updates"]["copy-b"]["needs_review"] is True
+    assert plan["updates"]["copy-c"]["needs_review"] is False
+    assert plan["updates"]["copy-c"]["source_fingerprint"] == fingerprints["2026-02-01"]

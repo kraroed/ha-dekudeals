@@ -7,6 +7,7 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.helpers import selector
 
+from .config_helpers import build_options
 from .const import (
     CONF_COLLECTION_JSON,
     CONF_COLLECTION_URL,
@@ -107,9 +108,8 @@ class DekuDealsOptionsFlow(config_entries.OptionsFlow):
             except CollectionImportError:
                 errors["base"] = "invalid_export"
             else:
-                options = {CONF_THEGAMESDB_API_KEY: api_key}
-                if fallback_json:
-                    options[CONF_COLLECTION_JSON] = fallback_json
+                # Persist an explicit empty value when the user clears the fallback.
+                options = build_options(fallback_json, api_key)
                 return self.async_create_entry(title="", data=options)
 
         current_json = self.config_entry.options.get(
