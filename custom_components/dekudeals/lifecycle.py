@@ -3,38 +3,68 @@
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 
 
 class ReconciliationTaskTracker:
     """Track reconciliation work so refreshes and unloads can await it."""
 
+    _MAX_RECORDED_FAILURES = 32
+
     def __init__(self) -> None:
-        self.tasks: set[asyncio.Task] = set()
+        self.tasks: dict[asyncio.Task, int] = {}
         self.latest_task: asyncio.Task | None = None
-        self.failures: list[BaseException] = []
+        self._next_sequence = 0
+        # Keep a bounded diagnostic window. Sequence numbers let each refresh
+        # report only failures from work scheduled during that refresh.
+        self.failures: deque[tuple[int, BaseException]] = deque(
+            maxlen=self._MAX_RECORDED_FAILURES
+        )
+
+    @property
+    def sequence(self) -> int:
+        """Return the latest task sequence for refresh-scoped waiting."""
+        return self._next_sequence
 
     def add(self, task: asyncio.Task) -> None:
         """Register a task and consume its exception when it finishes."""
+        self._next_sequence += 1
+        sequence = self._next_sequence
         self.latest_task = task
-        self.tasks.add(task)
+        self.tasks[task] = sequence
 
         def _finished(done_task: asyncio.Task) -> None:
-            self.tasks.discard(done_task)
+            self.tasks.pop(done_task, None)
             if not done_task.cancelled():
                 error = done_task.exception()
                 if error is not None:
-                    self.failures.append(error)
+                    self.failures.append((sequence, error))
 
         task.add_done_callback(_finished)
 
-    async def async_wait(self) -> list[BaseException]:
-        """Wait for all tracked work and return errors from completed tasks."""
-        while self.tasks:
-            pending = tuple(self.tasks)
+    async def async_wait(self, since_sequence: int | None = None) -> list[BaseException]:
+        """Wait for matching work and return its failures.
+
+        When a sequence is supplied, only tasks scheduled after that point are
+        awaited and only their failures are returned. With no sequence, wait
+        for all active work (the config-entry unload path).
+        """
+        while True:
+            pending = tuple(
+                task
+                for task, sequence in self.tasks.items()
+                if since_sequence is None or sequence > since_sequence
+            )
+            if not pending:
+                break
             await asyncio.gather(*pending, return_exceptions=True)
-            # A task's gather callback can wake this coroutine before the
-            # tracker's done callback runs. Remove the completed snapshot here
-            # as well, otherwise the loop can repeatedly gather the same task.
-            self.tasks.difference_update(task for task in pending if task.done())
-        failures, self.failures = self.failures, []
-        return failures
+            # Let done callbacks record exceptions and remove completed tasks.
+            await asyncio.sleep(0)
+
+        if since_sequence is None:
+            return []
+        return [
+            error
+            for sequence, error in self.failures
+            if sequence > since_sequence
+        ]
