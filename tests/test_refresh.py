@@ -311,3 +311,53 @@ def test_refresh_reports_only_failures_scheduled_after_its_start():
         await async_refresh_and_reconcile(entry_data, refresh)
 
     asyncio.run(asyncio.wait_for(run(), timeout=5))
+
+
+
+def test_late_older_failures_do_not_evict_current_refresh_failure():
+    async def run():
+        tracker = ReconciliationTaskTracker()
+        entry_data = {"reconciliation_tracker": tracker}
+        release_old = asyncio.Event()
+        old_started = 0
+        all_old_started = asyncio.Event()
+
+        async def old_failure():
+            nonlocal old_started
+            old_started += 1
+            if old_started == tracker._MAX_RECORDED_FAILURES + 8:
+                all_old_started.set()
+            await release_old.wait()
+            raise OSError("older background failure")
+
+        old_tasks = [
+            asyncio.create_task(old_failure())
+            for _ in range(tracker._MAX_RECORDED_FAILURES + 8)
+        ]
+        for task in old_tasks:
+            tracker.add(task)
+        await all_old_started.wait()
+
+        async def refresh():
+            async def current_failure():
+                raise OSError("current refresh failure")
+
+            schedule_reconciliation_update(
+                entry_data, asyncio.create_task, current_failure, tracker.add
+            )
+            # Ensure the current failure is recorded before older tasks finish.
+            while not any(
+                error.args == ("current refresh failure",)
+                for _, error in tracker.failures
+            ):
+                await asyncio.sleep(0)
+            release_old.set()
+            await asyncio.gather(*old_tasks, return_exceptions=True)
+            await asyncio.sleep(0)
+
+        with pytest.raises(ReconciliationFailed) as error:
+            await async_refresh_and_reconcile(entry_data, refresh)
+        assert isinstance(error.value.__cause__, OSError)
+        assert str(error.value.__cause__) == "current refresh failure"
+
+    asyncio.run(asyncio.wait_for(run(), timeout=5))
