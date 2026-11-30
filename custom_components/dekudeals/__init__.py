@@ -21,6 +21,7 @@ from .config_helpers import get_collection_fallback
 from .inventory import GameInventory
 from .lifecycle import ReconciliationTaskTracker
 from .services import async_setup_services
+from .refresh import schedule_reconciliation_update
 from .artwork_proxy import TheGamesDBArtworkView
 
 _LOGGER = logging.getLogger(__name__)
@@ -79,9 +80,12 @@ async def async_setup_entry(hass: HomeAssistant, entry) -> bool:
         async_dispatcher_send(hass, f"{DOMAIN}_{entry.entry_id}_inventory_updated")
 
     def _handle_coordinator_update() -> None:
-        task = hass.async_create_task(_async_reconcile_updated_collection())
-        entry_data["reconciliation_task"] = task
-        tracker.add(task)
+        schedule_reconciliation_update(
+            entry_data,
+            hass.async_create_task,
+            _async_reconcile_updated_collection,
+            tracker.add,
+        )
 
     entry.async_on_unload(coordinator.async_add_listener(_handle_coordinator_update))
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
