@@ -11,6 +11,20 @@ class ReconciliationFailed(Exception):
     """Raised only when collection refresh succeeds but inventory persistence fails."""
 
 
+async def async_refresh_artwork_without_reconciliation(
+    entry_data: dict[str, Any], refresh_method: Callable[[], Awaitable[None]]
+) -> None:
+    """Serialize artwork refresh and suppress inventory reconciliation callbacks."""
+    lock = entry_data.setdefault("refresh_lock", asyncio.Lock())
+    async with lock:
+        was_suppressed = entry_data.get("suppress_reconciliation", False)
+        entry_data["suppress_reconciliation"] = True
+        try:
+            await refresh_method()
+        finally:
+            entry_data["suppress_reconciliation"] = was_suppressed
+
+
 async def async_refresh_and_reconcile(
     entry_data: dict[str, Any], refresh_method: Callable[[], Awaitable[None]]
 ) -> None:
