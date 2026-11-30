@@ -42,3 +42,15 @@ async def async_refresh_and_reconcile(
                 raise ReconciliationFailed(
                     "The collection refreshed, but inventory reconciliation failed."
                 ) from err
+
+
+def schedule_reconciliation_update(
+    entry_data: dict[str, Any],
+    create_task: Callable[[Awaitable[None]], asyncio.Task],
+    reconcile: Callable[[], Awaitable[None]],
+    add_task: Callable[[asyncio.Task], None],
+) -> None:
+    """Schedule and track the reconciliation triggered by a coordinator update."""
+    task = create_task(reconcile())
+    entry_data["reconciliation_task"] = task
+    add_task(task)
