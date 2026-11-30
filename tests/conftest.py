@@ -39,5 +39,25 @@ sys.modules.setdefault("homeassistant.components.http", http)
 sys.modules.setdefault("homeassistant.helpers.aiohttp_client", components_http_helpers)
 sys.modules.setdefault("homeassistant.helpers", helpers)
 sys.modules.setdefault("homeassistant.helpers.storage", storage)
+
+update_coordinator = ModuleType("homeassistant.helpers.update_coordinator")
+
+
+class DataUpdateCoordinator:
+    """Minimal generic base for testing coordinator fetch logic without HA."""
+
+    def __class_getitem__(cls, item):
+        return cls
+
+
+class UpdateFailed(Exception):
+    """Stub matching Home Assistant's coordinator update exception."""
+
+
+update_coordinator.DataUpdateCoordinator = DataUpdateCoordinator
+update_coordinator.UpdateFailed = UpdateFailed
+sys.modules.setdefault(
+    "homeassistant.helpers.update_coordinator", update_coordinator
+)
 sys.modules.setdefault("homeassistant.util", util)
 sys.modules.setdefault("homeassistant.util.dt", dt)
