@@ -7,7 +7,6 @@ import pytest
 from custom_components.dekudeals.refresh import (
     ReconciliationFailed,
     async_refresh_and_reconcile,
-    async_refresh_artwork_serialized,
     schedule_reconciliation_update,
 )
 
@@ -96,7 +95,7 @@ def test_collection_refresh_failure_is_not_misreported_as_reconciliation_failure
 
 
 
-def test_artwork_refresh_allows_coordinator_reconciliation_listener():
+def test_artwork_refresh_waits_for_coordinator_reconciliation_listener():
     async def run():
         inventory = {"copies": [{"copy_id": "copy-1", "notes": "preserve"}]}
         original_inventory = {"copies": [{"copy_id": "copy-1", "notes": "preserve"}]}
@@ -114,26 +113,26 @@ def test_artwork_refresh_allows_coordinator_reconciliation_listener():
             await release_reconciliation.wait()
 
         async def artwork_refresh():
-            # This simulates the coordinator's update callback firing while
-            # the artwork refresh is still in progress.
+            # The coordinator update listener schedules reconciliation before
+            # async_request_refresh / async_refresh_artwork returns.
             schedule_reconciliation_update(
                 entry_data, asyncio.create_task, reconcile, add_task
             )
             await reconciliation_started.wait()
 
-        artwork = asyncio.create_task(
-            async_refresh_artwork_serialized(entry_data, artwork_refresh)
+        artwork_service = asyncio.create_task(
+            async_refresh_and_reconcile(entry_data, artwork_refresh)
         )
         await reconciliation_started.wait()
 
         task = entry_data["reconciliation_task"]
         assert task in tracker_tasks
         assert not task.done()
+        assert not artwork_service.done()
         assert inventory == original_inventory
 
         release_reconciliation.set()
-        await artwork
-        await task
+        await artwork_service
         assert task.done()
         assert inventory == original_inventory
         assert "suppress_reconciliation" not in entry_data
@@ -154,7 +153,7 @@ def test_artwork_refresh_shares_collection_lock_and_propagates_errors():
             order.append("artwork")
 
         artwork = asyncio.create_task(
-            async_refresh_artwork_serialized(entry_data, artwork_refresh)
+            async_refresh_and_reconcile(entry_data, artwork_refresh)
         )
         await entered.wait()
 
@@ -177,9 +176,7 @@ def test_artwork_refresh_shares_collection_lock_and_propagates_errors():
             raise RuntimeError("artwork provider failed")
 
         with pytest.raises(RuntimeError, match="artwork provider failed"):
-            await async_refresh_artwork_serialized(
-                entry_data, failing_artwork
-            )
+            await async_refresh_and_reconcile(entry_data, failing_artwork)
         assert "suppress_reconciliation" not in entry_data
 
     asyncio.run(asyncio.wait_for(run(), timeout=5))
