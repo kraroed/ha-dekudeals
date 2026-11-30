@@ -322,3 +322,53 @@ def test_concurrent_collection_refresh_preserves_loan_and_history():
         assert final["history"][1]["borrower"] == "Alex"
 
     asyncio.run(asyncio.wait_for(refresh_and_lend(), timeout=5))
+
+
+@pytest.mark.parametrize("resolution", ["present", "not_present", "manual"])
+def test_resolve_match_persists_each_review_outcome_and_preserves_loan(resolution):
+    inventory = _new_inventory()
+    imported = {
+        "name": "Review Game",
+        "format": "physical",
+        "platform": "Switch",
+        "link": "https://www.dekudeals.com/items/review-game",
+        "added_at": "2026-01-01",
+    }
+    asyncio.run(inventory.async_reconcile_collection([imported]))
+    copy_id = next(iter(inventory.snapshot()["copies"]))
+
+    asyncio.run(inventory.async_lend_copy(copy_id, "Alex", "2026-12-01"))
+    inventory._data["copies"][copy_id]["needs_review"] = True
+    inventory._data["copies"][copy_id]["review_reason"] = "test_review"
+
+    asyncio.run(inventory.async_resolve_match(copy_id, resolution))
+    snapshot = inventory.snapshot()
+    item = snapshot["copies"][copy_id]
+
+    assert item["match_confirmed"] is True
+    assert item["needs_review"] is False
+    assert item["review_reason"] is None
+    assert item["active_loan"]["borrower"] == "Alex"
+    assert [event["event"] for event in snapshot["history"]] == ["lent"]
+
+    if resolution == "manual":
+        assert item["source"] == "manual"
+        assert item["source_identity"] is None
+        assert item["source_fingerprint"] is None
+        assert item["collection_present"] is None
+    else:
+        assert item["collection_present"] is (resolution == "present")
+
+    reloaded = _new_inventory()
+    assert reloaded.snapshot() == snapshot
+
+
+def test_resolve_match_rejects_unknown_resolution_without_mutation():
+    inventory = _new_inventory()
+    copy_id = asyncio.run(inventory.async_register_copy("Review Game"))
+    before = inventory.snapshot()
+
+    with pytest.raises(InventoryError, match="Resolution must be"):
+        asyncio.run(inventory.async_resolve_match(copy_id, "guess"))
+
+    assert inventory.snapshot() == before
