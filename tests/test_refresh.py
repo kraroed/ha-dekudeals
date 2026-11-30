@@ -8,6 +8,7 @@ from custom_components.dekudeals.refresh import (
     ReconciliationFailed,
     async_refresh_and_reconcile,
     async_refresh_artwork_serialized,
+    schedule_reconciliation_update,
 )
 
 
@@ -100,20 +101,42 @@ def test_artwork_refresh_allows_coordinator_reconciliation_listener():
         inventory = {"copies": [{"copy_id": "copy-1", "notes": "preserve"}]}
         original_inventory = {"copies": [{"copy_id": "copy-1", "notes": "preserve"}]}
         entry_data = {"inventory": inventory}
-        reconciliation_calls = []
+        reconciliation_started = asyncio.Event()
+        release_reconciliation = asyncio.Event()
+        tracker_tasks = set()
+
+        def add_task(task):
+            tracker_tasks.add(task)
+            task.add_done_callback(tracker_tasks.discard)
+
+        async def reconcile():
+            reconciliation_started.set()
+            await release_reconciliation.wait()
 
         async def artwork_refresh():
-            # The artwork request also refreshes collection data. The normal
-            # coordinator listener must still schedule reconciliation.
-            reconciliation_calls.append("scheduled")
+            # This simulates the coordinator's update callback firing while
+            # the artwork refresh is still in progress.
+            schedule_reconciliation_update(
+                entry_data, asyncio.create_task, reconcile, add_task
+            )
+            await reconciliation_started.wait()
 
-        await async_refresh_artwork_serialized(entry_data, artwork_refresh)
+        artwork = asyncio.create_task(
+            async_refresh_artwork_serialized(entry_data, artwork_refresh)
+        )
+        await reconciliation_started.wait()
 
-        assert reconciliation_calls == ["scheduled"]
-        # The orchestration helper itself never mutates inventory.
+        task = entry_data["reconciliation_task"]
+        assert task in tracker_tasks
+        assert not task.done()
+        assert inventory == original_inventory
+
+        release_reconciliation.set()
+        await artwork
+        await task
+        assert task.done()
         assert inventory == original_inventory
         assert "suppress_reconciliation" not in entry_data
-        assert "reconciliation_task" not in entry_data
 
     asyncio.run(asyncio.wait_for(run(), timeout=5))
 
