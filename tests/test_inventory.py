@@ -122,6 +122,24 @@ def test_failed_storage_save_rolls_back_memory_and_fails_closed():
         asyncio.run(inventory.async_register_copy("Retry"))
 
 
+def test_failed_save_preserves_existing_copies_loans_and_history():
+    inventory = _new_inventory()
+    copy_id = asyncio.run(inventory.async_register_copy("Existing Game"))
+    asyncio.run(inventory.async_lend_copy(copy_id, "Alex", "2026-12-01"))
+    asyncio.run(inventory.async_return_copy(copy_id))
+    before = inventory.snapshot()
+    persisted_before = deepcopy(STORE_DATA["dekudeals_test_inventory"])
+    FAIL_SAVE.add("dekudeals_test_inventory")
+
+    with pytest.raises(OSError):
+        asyncio.run(inventory.async_update_copy(copy_id, "updated notes"))
+
+    assert inventory.snapshot() == before
+    assert STORE_DATA["dekudeals_test_inventory"] == persisted_before
+    reloaded = _new_inventory()
+    assert reloaded.snapshot() == before
+
+
 def test_silently_failed_store_write_rolls_back_memory():
     inventory = _new_inventory()
     before = inventory.snapshot()
