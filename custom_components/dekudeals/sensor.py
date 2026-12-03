@@ -34,6 +34,11 @@ COLLECTION_DESCRIPTIONS = (
     ),
 )
 
+def _copies_in_possession(copies: list[dict]) -> list[dict]:
+    """Return only physical copies that are not currently lent out."""
+    return [item for item in copies if item.get("active_loan") is None]
+
+
 INVENTORY_DESCRIPTIONS = (
     SensorEntityDescription(key="in_possession", name="Games In Possession", icon="mdi:gamepad-variant"),
     SensorEntityDescription(key="lent_out", name="Games Lent Out", icon="mdi:handshake"),
@@ -188,7 +193,7 @@ class InventorySensor(SensorEntity):
         key = self.entity_description.key
         lent = [item for item in copies if item.get("active_loan") is not None]
         if key == "in_possession":
-            return len(copies) - len(lent)
+            return len(_copies_in_possession(copies))
         if key in {"lent_out", "active_loans"}:
             return len(lent)
         if key == "overdue":
@@ -245,9 +250,7 @@ class InventorySensor(SensorEntity):
                 "total_events": len(snapshot["history"]),
             }
         elif key == "in_possession":
-            selected = [
-                item for item in copies if item.get("active_loan") is None
-            ]
+            selected = _copies_in_possession(copies)
         else:
             selected = copies
         exposed_copies = []
