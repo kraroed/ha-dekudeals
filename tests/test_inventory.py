@@ -11,15 +11,19 @@ from custom_components.dekudeals.inventory import GameInventory, InventoryError
 STORE_DATA = {}
 FAIL_SAVE = set()
 SILENT_FAIL_SAVE = set()
+FAIL_LOAD = set()
 
 
 class FakeStore:
     """Small in-memory stand-in for Home Assistant Store."""
 
-    def __init__(self, hass, version, key):
+    def __init__(self, hass, version, key, *, atomic_writes=False):
         self.key = key
+        self.atomic_writes = atomic_writes
 
     async def async_load(self):
+        if self.key in FAIL_LOAD:
+            raise OSError("simulated storage read failure")
         return deepcopy(STORE_DATA.get(self.key))
 
     async def async_save(self, data):
@@ -36,6 +40,7 @@ def reset_store(monkeypatch):
     STORE_DATA.clear()
     FAIL_SAVE.clear()
     SILENT_FAIL_SAVE.clear()
+    FAIL_LOAD.clear()
     monkeypatch.setattr(inventory_module, "Store", FakeStore)
 
 
@@ -98,7 +103,12 @@ def test_rejects_duplicate_lending_and_return_without_loan():
         asyncio.run(inventory.async_return_copy(copy_id))
 
 
-def test_failed_storage_save_rolls_back_memory():
+def test_inventory_store_uses_atomic_writes():
+    inventory = _new_inventory()
+    assert inventory._store.atomic_writes is True
+
+
+def test_failed_storage_save_rolls_back_memory_and_fails_closed():
     inventory = _new_inventory()
     before = inventory.snapshot()
     FAIL_SAVE.add("dekudeals_test_inventory")
@@ -108,6 +118,8 @@ def test_failed_storage_save_rolls_back_memory():
 
     assert inventory.snapshot() == before
     assert "dekudeals_test_inventory" not in STORE_DATA
+    with pytest.raises(InventoryError, match="not finished loading"):
+        asyncio.run(inventory.async_register_copy("Retry"))
 
 
 def test_silently_failed_store_write_rolls_back_memory():
@@ -120,6 +132,28 @@ def test_silently_failed_store_write_rolls_back_memory():
 
     assert inventory.snapshot() == before
     assert "dekudeals_test_inventory" not in STORE_DATA
+    with pytest.raises(InventoryError, match="not finished loading"):
+        asyncio.run(inventory.async_register_copy("Retry"))
+
+
+def test_inventory_fails_closed_when_verification_read_fails():
+    inventory = _new_inventory()
+    copy_id = asyncio.run(inventory.async_register_copy("Existing Copy"))
+    before = inventory.snapshot()
+    FAIL_LOAD.add("dekudeals_test_inventory")
+
+    with pytest.raises(InventoryError, match="reload before making further changes"):
+        asyncio.run(inventory.async_register_copy("New Copy"))
+
+    assert inventory.snapshot() == before
+    with pytest.raises(InventoryError, match="not finished loading"):
+        asyncio.run(inventory.async_register_copy("Another Copy"))
+
+    FAIL_LOAD.clear()
+    reloaded = _new_inventory()
+    assert set(reloaded.snapshot()["copies"]) == {copy_id, *(
+        set(STORE_DATA["dekudeals_test_inventory"]["copies"]) - {copy_id}
+    )}
 
 
 def test_inventory_survives_reload():
