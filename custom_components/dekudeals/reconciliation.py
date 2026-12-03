@@ -70,6 +70,7 @@ def build_reconciliation_plan(
             "collection_present": True,
             "needs_review": False,
             "review_reason": None,
+            "review_candidate_fingerprints": None,
         }
         for field in ("image", "description"):
             if new.get(field):
@@ -153,12 +154,25 @@ def build_reconciliation_plan(
         # If another bucket shrank, do not use residual rows from other
         # fingerprints to guess a cross-bucket reassignment.
         if shrinking_fingerprints:
+            # Preserve the remaining source-row candidates with each ambiguous
+            # copy. A later explicit "present" decision can adopt a fingerprint
+            # only when there is exactly one candidate; no automatic pairing is
+            # performed while the group remains ambiguous.
+            candidate_fingerprints = sorted(
+                {row["fingerprint"] for row in remaining_new}
+            )
             for old in remaining_old:
                 ambiguous.add(old["copy_id"])
                 updates[old["copy_id"]] = {
                     "needs_review": True,
                     "review_reason": "duplicate_count_changed",
+                    "review_candidate_fingerprints": candidate_fingerprints,
                 }
+            for fingerprint in shrinking_fingerprints:
+                for old in old_by_fingerprint[fingerprint]:
+                    updates[old["copy_id"]]["review_candidate_fingerprints"] = (
+                        candidate_fingerprints
+                    )
             continue
 
         # One unmatched old row and one unmatched new row is an unambiguous
