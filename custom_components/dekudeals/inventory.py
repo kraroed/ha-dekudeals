@@ -54,13 +54,14 @@ class GameInventory:
     def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
         self._hass = hass
         self._store_key = f"{DOMAIN}_{entry_id}_inventory"
-        self._store = Store(hass, STORAGE_VERSION, self._store_key)
+        self._store = Store(hass, STORAGE_VERSION, self._store_key, atomic_writes=True)
         self._data = deepcopy(EMPTY_DATA)
         self._lock = asyncio.Lock()
         self._loaded = False
 
     async def async_load(self) -> None:
         """Load and validate persisted inventory."""
+        self._loaded = False
         stored = await self._store.async_load()
         if stored is None:
             self._data = deepcopy(EMPTY_DATA)
@@ -158,7 +159,13 @@ class GameInventory:
     async def _async_commit(self, candidate: dict[str, Any]) -> None:
         """Verify durable storage before publishing candidate data in memory."""
         self._validate_data(candidate)
-        await self._store.async_save(candidate)
+        try:
+            await self._store.async_save(candidate)
+        except Exception:
+            # Even with atomic writes enabled, do not permit another mutation
+            # until the persisted state has been reloaded after a failed save.
+            self._loaded = False
+            raise
 
         # Home Assistant Store.async_save() catches WriteError and serialization
         # failures internally. A successful await therefore does not prove that
@@ -166,16 +173,20 @@ class GameInventory:
         # in-memory cache and verifies the value actually readable from disk.
         try:
             persisted = await Store(
-                self._hass, STORAGE_VERSION, self._store_key
+                self._hass, STORAGE_VERSION, self._store_key, atomic_writes=True
             ).async_load()
         except Exception as err:
+            # The write may have succeeded even though verification failed.
+            # The in-memory snapshot is now potentially stale, so fail closed.
+            self._loaded = False
             raise InventoryError(
-                "Inventory storage could not be verified; the change was not committed."
+                "Inventory storage could not be verified; reload before making further changes."
             ) from err
         if persisted != candidate:
+            self._loaded = False
             raise InventoryError(
                 "Inventory storage did not retain the requested change; "
-                "the change was not committed."
+                "reload before making further changes."
             )
         self._data = candidate
 
@@ -303,7 +314,17 @@ class GameInventory:
                 item.update(source="manual", source_identity=None, source_fingerprint=None)
                 item["collection_present"] = None
             else:
+                if resolution == "present":
+                    candidates = item.get("review_candidate_fingerprints", [])
+                    if item.get("review_reason") == "duplicate_count_changed":
+                        if len(candidates) != 1:
+                            raise InventoryError(
+                                "This match has no single confirmed source row. "
+                                "Choose manual or resolve the ambiguity after another refresh."
+                            )
+                        item["source_fingerprint"] = candidates[0]
                 item["collection_present"] = resolution == "present"
+            item.pop("review_candidate_fingerprints", None)
             item["match_confirmed"] = True
             item["needs_review"] = False
             item["review_reason"] = None

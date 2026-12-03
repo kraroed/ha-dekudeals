@@ -70,6 +70,7 @@ def build_reconciliation_plan(
             "collection_present": True,
             "needs_review": False,
             "review_reason": None,
+            "review_candidate_fingerprints": None,
         }
         for field in ("image", "description"):
             if new.get(field):
@@ -97,11 +98,19 @@ def build_reconciliation_plan(
         # or reassign any of its physical copies during a later refresh.
         if any(old.get("needs_review") for old in existing):
             ambiguous.update(old["copy_id"] for old in existing)
+            candidate_fingerprints = (
+                [incoming[0]["fingerprint"]]
+                if len(existing) == 1 and len(incoming) == 1
+                else []
+            )
             for old in existing:
-                updates[old["copy_id"]] = {
+                changes = {
                     "needs_review": True,
                     "review_reason": old.get("review_reason") or "duplicate_count_changed",
                 }
+                if changes["review_reason"] == "duplicate_count_changed":
+                    changes["review_candidate_fingerprints"] = candidate_fingerprints
+                updates[old["copy_id"]] = changes
             continue
 
         # First preserve exact source-row associations. Sorting IDs against
@@ -153,11 +162,24 @@ def build_reconciliation_plan(
         # If another bucket shrank, do not use residual rows from other
         # fingerprints to guess a cross-bucket reassignment.
         if shrinking_fingerprints:
-            for old in remaining_old:
+            # Preserve the remaining source-row candidates with each ambiguous
+            # copy. A later explicit "present" decision can adopt a fingerprint
+            # only when there is exactly one candidate; no automatic pairing is
+            # performed while the group remains ambiguous.
+            ambiguous_copies = list(remaining_old)
+            for fingerprint in shrinking_fingerprints:
+                ambiguous_copies.extend(old_by_fingerprint[fingerprint])
+            candidate_fingerprints = (
+                [remaining_new[0]["fingerprint"]]
+                if len(ambiguous_copies) == 1 and len(remaining_new) == 1
+                else []
+            )
+            for old in ambiguous_copies:
                 ambiguous.add(old["copy_id"])
                 updates[old["copy_id"]] = {
                     "needs_review": True,
                     "review_reason": "duplicate_count_changed",
+                    "review_candidate_fingerprints": candidate_fingerprints,
                 }
             continue
 
