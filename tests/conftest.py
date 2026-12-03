@@ -61,3 +61,41 @@ sys.modules.setdefault(
 )
 sys.modules.setdefault("homeassistant.util", util)
 sys.modules.setdefault("homeassistant.util.dt", dt)
+
+# Lightweight sensor-platform stubs for focused entity-property tests.
+sensor_component = ModuleType("homeassistant.components.sensor")
+
+
+class SensorEntity:
+    """Minimal sensor base for testing entity properties."""
+
+
+class SensorEntityDescription:
+    def __init__(self, **kwargs):
+        self.__dict__.update(kwargs)
+
+
+class SensorStateClass:
+    MEASUREMENT = "measurement"
+
+
+sensor_component.SensorEntity = SensorEntity
+sensor_component.SensorEntityDescription = SensorEntityDescription
+sensor_component.SensorStateClass = SensorStateClass
+sys.modules.setdefault("homeassistant.components.sensor", sensor_component)
+core.callback = lambda func: func
+
+device_registry = ModuleType("homeassistant.helpers.device_registry")
+device_registry.DeviceInfo = dict
+dispatcher = ModuleType("homeassistant.helpers.dispatcher")
+dispatcher.async_dispatcher_connect = lambda *args, **kwargs: None
+sys.modules.setdefault("homeassistant.helpers.device_registry", device_registry)
+sys.modules.setdefault("homeassistant.helpers.dispatcher", dispatcher)
+
+class CoordinatorEntity:
+    def __init__(self, coordinator):
+        self.coordinator = coordinator
+
+
+update_coordinator.CoordinatorEntity = CoordinatorEntity
+dt.now = lambda: datetime.now(timezone.utc)
