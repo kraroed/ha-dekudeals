@@ -115,7 +115,7 @@ refresh_collection:
 
 refresh_artwork:
   name: Refresh artwork
-  description: Retry TheGamesDB artwork lookups for cached collection items without changing inventory, loans, or lending history.
+  description: Retry TheGamesDB artwork lookups for cached collection items. The refresh also reconciles collection-derived inventory presence and imported copies; active loans and permanent lending history are preserved.
   fields:
     config_entry_id:
       name: Collection entry ID
