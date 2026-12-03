@@ -244,6 +244,10 @@ class InventorySensor(SensorEntity):
                 "recent_events": snapshot["history"][-20:][::-1],
                 "total_events": len(snapshot["history"]),
             }
+        elif key == "in_possession":
+            selected = [
+                item for item in copies if item.get("active_loan") is None
+            ]
         else:
             selected = copies
         exposed_copies = []
