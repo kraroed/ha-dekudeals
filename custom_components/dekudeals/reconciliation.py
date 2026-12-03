@@ -98,11 +98,17 @@ def build_reconciliation_plan(
         # or reassign any of its physical copies during a later refresh.
         if any(old.get("needs_review") for old in existing):
             ambiguous.update(old["copy_id"] for old in existing)
+            candidate_fingerprints = sorted(
+                {row["fingerprint"] for row in incoming}
+            )
             for old in existing:
-                updates[old["copy_id"]] = {
+                changes = {
                     "needs_review": True,
                     "review_reason": old.get("review_reason") or "duplicate_count_changed",
                 }
+                if changes["review_reason"] == "duplicate_count_changed":
+                    changes["review_candidate_fingerprints"] = candidate_fingerprints
+                updates[old["copy_id"]] = changes
             continue
 
         # First preserve exact source-row associations. Sorting IDs against
