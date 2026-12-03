@@ -347,3 +347,31 @@ def test_removed_fingerprint_bucket_is_not_reassigned_to_new_source_row():
     assert plan["updates"]["copy-b"]["source_fingerprint"] == fingerprints["2026-02-01"]
     assert copies["copy-a"]["active_loan"]["borrower"] == "Alex"
     assert copies["copy-b"]["active_loan"]["borrower"] == "Jordan"
+
+
+def test_single_new_fingerprint_is_not_assigned_to_multiple_ambiguous_copies():
+    old_rows = [
+        _item(added_at="2025-01-01"),
+        _item(added_at="2025-02-01"),
+    ]
+    initial = build_reconciliation_plan(old_rows, {})
+    identity = initial["creates"][0]["identity"]
+    old_fingerprints = {
+        row["added_at"]: row["fingerprint"] for row in initial["creates"]
+    }
+    copies = {
+        "copy-a": {
+            **_copy("copy-a", identity),
+            "source_fingerprint": old_fingerprints["2025-01-01"],
+        },
+        "copy-b": {
+            **_copy("copy-b", identity),
+            "source_fingerprint": old_fingerprints["2025-02-01"],
+        },
+    }
+
+    plan = build_reconciliation_plan([_item(added_at="2026-01-01")], copies)
+
+    assert plan["ambiguous"] == {"copy-a", "copy-b"}
+    assert plan["updates"]["copy-a"]["review_candidate_fingerprints"] == []
+    assert plan["updates"]["copy-b"]["review_candidate_fingerprints"] == []
