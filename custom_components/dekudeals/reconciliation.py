@@ -98,8 +98,10 @@ def build_reconciliation_plan(
         # or reassign any of its physical copies during a later refresh.
         if any(old.get("needs_review") for old in existing):
             ambiguous.update(old["copy_id"] for old in existing)
-            candidate_fingerprints = sorted(
-                {row["fingerprint"] for row in incoming}
+            candidate_fingerprints = (
+                [incoming[0]["fingerprint"]]
+                if len(existing) == 1 and len(incoming) == 1
+                else []
             )
             for old in existing:
                 changes = {
@@ -164,21 +166,21 @@ def build_reconciliation_plan(
             # copy. A later explicit "present" decision can adopt a fingerprint
             # only when there is exactly one candidate; no automatic pairing is
             # performed while the group remains ambiguous.
-            candidate_fingerprints = sorted(
-                {row["fingerprint"] for row in remaining_new}
+            ambiguous_copies = list(remaining_old)
+            for fingerprint in shrinking_fingerprints:
+                ambiguous_copies.extend(old_by_fingerprint[fingerprint])
+            candidate_fingerprints = (
+                [remaining_new[0]["fingerprint"]]
+                if len(ambiguous_copies) == 1 and len(remaining_new) == 1
+                else []
             )
-            for old in remaining_old:
+            for old in ambiguous_copies:
                 ambiguous.add(old["copy_id"])
                 updates[old["copy_id"]] = {
                     "needs_review": True,
                     "review_reason": "duplicate_count_changed",
                     "review_candidate_fingerprints": candidate_fingerprints,
                 }
-            for fingerprint in shrinking_fingerprints:
-                for old in old_by_fingerprint[fingerprint]:
-                    updates[old["copy_id"]]["review_candidate_fingerprints"] = (
-                        candidate_fingerprints
-                    )
             continue
 
         # One unmatched old row and one unmatched new row is an unambiguous
