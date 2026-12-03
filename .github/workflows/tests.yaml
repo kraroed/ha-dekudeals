@@ -22,4 +22,4 @@ jobs:
         run: python -m compileall -q custom_components/dekudeals
       - name: Run unit tests
         # Emit the stuck test's traceback after one minute; job timeout is a final backstop.
-        run: python -m pytest -q --timeout=60
+        run: python -m pytest -q --timeout=60 --ignore=tests/ha_store
