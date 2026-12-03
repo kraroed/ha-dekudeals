@@ -168,10 +168,14 @@ def test_inventory_fails_closed_when_verification_read_fails():
         asyncio.run(inventory.async_register_copy("Another Copy"))
 
     FAIL_LOAD.clear()
+    persisted = STORE_DATA["dekudeals_test_inventory"]
+    assert len(persisted["copies"]) == 2
+    assert copy_id in persisted["copies"]
+    assert any(
+        item["game"] == "New Copy" for item in persisted["copies"].values()
+    )
     reloaded = _new_inventory()
-    assert set(reloaded.snapshot()["copies"]) == {copy_id, *(
-        set(STORE_DATA["dekudeals_test_inventory"]["copies"]) - {copy_id}
-    )}
+    assert reloaded.snapshot() == persisted
 
 
 def test_inventory_survives_reload():
