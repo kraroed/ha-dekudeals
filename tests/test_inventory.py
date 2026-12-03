@@ -397,6 +397,66 @@ def test_resolve_match_persists_each_review_outcome_and_preserves_loan(resolutio
     assert reloaded.snapshot() == snapshot
 
 
+def test_present_resolution_adopts_single_candidate_fingerprint_across_refresh():
+    inventory = _new_inventory()
+    old_row = {
+        "name": "Fingerprint Review Game",
+        "format": "physical",
+        "platform": "Switch",
+        "link": "https://www.dekudeals.com/items/fingerprint-review-game",
+        "added_at": "2026-01-01",
+    }
+    new_row = {**old_row, "added_at": "2026-02-01"}
+
+    asyncio.run(inventory.async_reconcile_collection([old_row]))
+    copy_id = next(iter(inventory.snapshot()["copies"]))
+
+    result = asyncio.run(inventory.async_reconcile_collection([new_row]))
+    flagged = inventory.snapshot()["copies"][copy_id]
+    assert result["ambiguous"] == 1
+    assert flagged["needs_review"] is True
+    assert len(flagged["review_candidate_fingerprints"]) == 1
+
+    asyncio.run(inventory.async_resolve_match(copy_id, "present"))
+    resolved = inventory.snapshot()["copies"][copy_id]
+    assert resolved["source_fingerprint"] == flagged["review_candidate_fingerprints"][0]
+    assert resolved["collection_present"] is True
+    assert resolved["needs_review"] is False
+    assert "review_candidate_fingerprints" not in resolved
+
+    next_refresh = asyncio.run(inventory.async_reconcile_collection([new_row]))
+    final = inventory.snapshot()
+    assert next_refresh["created"] == 0
+    assert next_refresh["ambiguous"] == 0
+    assert final["copies"][copy_id]["needs_review"] is False
+    assert final["copies"][copy_id]["collection_present"] is True
+    assert final["copies"][copy_id]["source_fingerprint"] == resolved["source_fingerprint"]
+
+
+def test_present_resolution_rejects_multiple_candidate_fingerprints():
+    inventory = _new_inventory()
+    old_row = {
+        "name": "Ambiguous Review Game",
+        "format": "physical",
+        "platform": "Switch",
+        "link": "https://www.dekudeals.com/items/ambiguous-review-game",
+        "added_at": "2026-01-01",
+    }
+    new_rows = [
+        {**old_row, "added_at": "2026-02-01"},
+        {**old_row, "added_at": "2026-03-01"},
+    ]
+    asyncio.run(inventory.async_reconcile_collection([old_row]))
+    copy_id = next(iter(inventory.snapshot()["copies"]))
+    asyncio.run(inventory.async_reconcile_collection(new_rows))
+    before = inventory.snapshot()
+
+    with pytest.raises(InventoryError, match="no single confirmed source row"):
+        asyncio.run(inventory.async_resolve_match(copy_id, "present"))
+
+    assert inventory.snapshot() == before
+
+
 def test_resolve_match_rejects_unknown_resolution_without_mutation():
     inventory = _new_inventory()
     copy_id = asyncio.run(inventory.async_register_copy("Review Game"))
