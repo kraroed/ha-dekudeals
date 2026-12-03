@@ -15,7 +15,7 @@ def test_real_store_verification_failure_fails_closed_and_recovers(tmp_path, mon
         inventory = GameInventory(hass, "store-regression")
 
         await inventory.async_load()
-        assert inventory._store.atomic_writes is True
+        assert inventory._store._io._atomic_writes is True
 
         original_async_save = Store.async_save
 
