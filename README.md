@@ -4,9 +4,22 @@ A Home Assistant custom integration for synchronizing a public DekuDeals collect
 
 **Latest published beta: [`v0.4.24-beta.4`](https://github.com/kraroed/ha-dekudeals/releases/tag/v0.4.24-beta.4).** Beta.4 includes atomic Home Assistant Store writes with read-back verification before in-memory state is committed; fail-closed handling when persistence cannot be verified; and safer duplicate-resolution fingerprints so explicit user decisions remain stable across refreshes without guessing among multiple candidates.
 
-Beta.4 validation on main commit `1dadb712559bff84f51756ccbcce25713107ab1b` passed the Python tests, real Home Assistant Store tests, Home Assistant hassfest, and HACS validation. After publication, the integration was installed through HACS/Marketplace and Home Assistant was restarted. A live collection refresh was then performed; all six monitored collection/inventory sensor values remained at their pre-refresh baseline, and lending history remained empty (`recent_events: []`, `total_events: 0`). This confirms the controlled install, restart, and ordinary collection-refresh checks for that baseline.
+Beta.4 was validated on main commit `1dadb712559bff84f51756ccbcce25713107ab1b` with Python tests, real Home Assistant Store tests, Home Assistant hassfest, and HACS validation. After publication, the integration was installed through HACS/Marketplace and Home Assistant was restarted. The production collection's controlled baseline and ordinary collection refresh were verified: 85 Switch games, 26 physical copies, 26 games in possession, 0 games lent out, 0 inventory-review items, and 0 lending-history events. The isolated live tests described below were subsequently completed without changing the production Switch inventory.
 
-Automated regression coverage also exercises active-loan preservation during collection reconciliation, removed imported entries, ambiguous duplicate handling, and failed storage writes. These tests are not a substitute for every possible live collection-change scenario. In particular, an active loan was not created in the user's live inventory solely for testing, and ambiguous duplicate-count reduction was not forced against live data to avoid risking inventory changes.
+The current main commit at the time of this documentation update is `076c2f5e807a963f05bd456b0ecd036bbc9841e5`. Its parser/unit tests, real Home Assistant Store tests, Home Assistant hassfest, and HACS validation all passed. The real Store suite includes rollback/reload coverage with both an active loan and completed lending/return history.
+
+## Live inventory safety validation
+
+A separate, temporary Home Assistant config entry was used to exercise lending and reconciliation against a disposable two-row test collection. The production Switch config entry and its inventory were not used for these scenarios.
+
+- Registered two identical physical collection rows and verified the isolated entry showed two games, two physical games, two physical copies, two copies in possession, zero lent out, and zero history events.
+- Lent one copy to a test borrower. The isolated sensors showed one copy in possession, one lent out, one active loan, and one lending event.
+- Refreshed the collection while the loan was active. The loan and both copies remained intact.
+- Restarted Home Assistant. The active loan, copy counts, and lending event persisted.
+- Returned the loan. Both copies were back in possession, none remained lent out, and history contained the `lent` and `returned` events.
+- Changed the isolated fallback export from two identical rows to one and refreshed. The ambiguous copies were retained for review rather than guessed, silently matched, or deleted.
+
+These live checks complement automated tests; they do not establish behavior for every possible upstream export change. The isolated test entry intentionally retained its review records after the duplicate test. Removing that config entry is optional cleanup and should not be interpreted as proof that its stored test data was erased.
 
 The public DekuDeals JSON export remains undocumented and may change without notice, so the integration remains a beta.
 
