@@ -2,11 +2,11 @@
 
 A Home Assistant custom integration for synchronizing a public DekuDeals collection and tracking physical game copies and loans.
 
-**Latest published beta: [`v0.4.24-beta.4`](https://github.com/kraroed/ha-dekudeals/releases/tag/v0.4.24-beta.4).** Beta.4 includes atomic Home Assistant Store writes with read-back verification before in-memory state is committed; fail-closed handling when persistence cannot be verified; and safer duplicate-resolution fingerprints so explicit user decisions remain stable across refreshes without guessing among multiple candidates.
+**Latest published release:** [`v0.4.24-beta.4`](https://github.com/kraroed/ha-dekudeals/releases/tag/v0.4.24-beta.4) (beta). This branch prepares the proposed stable `0.4.24` release; it is not published until the release PR is merged and a stable tag is created. Beta.4 includes atomic Home Assistant Store writes with read-back verification before in-memory state is committed; fail-closed handling when persistence cannot be verified; and safer duplicate-resolution fingerprints so explicit user decisions remain stable across refreshes without guessing among multiple candidates.
 
 Beta.4 was validated on main commit `1dadb712559bff84f51756ccbcce25713107ab1b` with Python tests, real Home Assistant Store tests, Home Assistant hassfest, and HACS validation. After publication, the integration was installed through HACS/Marketplace and Home Assistant was restarted. The production collection's controlled baseline and ordinary collection refresh were verified: 85 Switch games, 26 physical copies, 26 games in possession, 0 games lent out, 0 inventory-review items, and 0 lending-history events. The isolated live tests described below were subsequently completed without changing the production Switch inventory.
 
-At the time of this documentation update, main is commit `44b8c0ca75ed5b038c49f855ed86979d59f143fc`. The CI workflows run parser/unit tests, real Home Assistant Store tests, Home Assistant hassfest, and HACS validation. The real Store suite includes rollback/reload coverage with both an active loan and completed lending/return history.
+The stable-release candidate is based on main commit `8b55b944d3f17efe92d7c31f1f3b0b45f0b52557`. The CI workflows run parser/unit tests, real Home Assistant Store tests, Home Assistant hassfest, and HACS validation. The real Store suite includes rollback/reload coverage with both an active loan and completed lending/return history.
 
 ## Live inventory safety validation
 
@@ -21,13 +21,13 @@ A separate, temporary Home Assistant config entry was used to exercise lending a
 
 These live checks complement automated tests; they do not establish behavior for every possible upstream export change. The isolated test entry intentionally retained its review records after the duplicate test. Removing that config entry is optional cleanup and should not be interpreted as proof that its stored test data was erased.
 
-The public DekuDeals JSON export remains undocumented and may change without notice, so the integration remains a beta.
+The public DekuDeals JSON export remains undocumented and may change without notice. The integration does not depend on account credentials and handles ambiguous inventory changes conservatively, but upstream export compatibility remains an external risk.
 
 The older `v0.4.24-beta.1` tag points to an earlier commit whose manifest reports `0.4.22`; it does not contain the inventory-persistence and reconciliation fixes. Do not use that tag to validate those fixes.
 
 Beta.2 included the reviewed inventory-persistence, conservative duplicate reconciliation, TheGamesDB cooldown, artwork-refresh coordination, refresh-scoped reconciliation handling, bounded failure diagnostics, and regression-test changes. Initial live Home Assistant OS validation after beta.2 installation confirmed inventory counts persisted across restarts and artwork refreshes, with no unmatched copies, review items, or unexpected lending-history events. The ambiguous duplicate-count-reduction scenario was not tested against the production collection at that time; it was later exercised in the separate isolated test entry documented above.
 
-This remains a beta because the public DekuDeals JSON export is undocumented and live validation does not cover every possible collection-change scenario.
+The public DekuDeals JSON export is undocumented and may change without notice. Automated and live validation cover the documented scenarios, not every possible future upstream export change.
 
 Version 0.4.21 improves artwork coverage for DLC and makes TheGamesDB lookup outcomes diagnosable. DLC parent artwork inheritance now resolves missing or `Unknown` item platforms using the configured console, and only reuses a verified parent cover from the same platform. TheGamesDB lookups now expose explicit per-item statuses for missing API keys, platform mapping, provider/network failures, exact-title misses, and covers that fail verification. Transient failures remain eligible for retry, while definitive misses retain their retry interval. The Artwork URL Coverage sensor now includes bounded counts and samples grouped by lookup status.
 
