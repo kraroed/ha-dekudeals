@@ -6,7 +6,7 @@ A Home Assistant custom integration for synchronizing a public DekuDeals collect
 
 Beta.4 was validated on main commit `1dadb712559bff84f51756ccbcce25713107ab1b` with Python tests, real Home Assistant Store tests, Home Assistant hassfest, and HACS validation. After publication, the integration was installed through HACS/Marketplace and Home Assistant was restarted. The production collection's controlled baseline and ordinary collection refresh were verified: 85 Switch games, 26 physical copies, 26 games in possession, 0 games lent out, 0 inventory-review items, and 0 lending-history events. The isolated live tests described below were subsequently completed without changing the production Switch inventory.
 
-The current main commit at the time of this documentation update is `076c2f5e807a963f05bd456b0ecd036bbc9841e5`. Its parser/unit tests, real Home Assistant Store tests, Home Assistant hassfest, and HACS validation all passed. The real Store suite includes rollback/reload coverage with both an active loan and completed lending/return history.
+At the time of this documentation update, main is commit `44b8c0ca75ed5b038c49f855ed86979d59f143fc`. The CI workflows run parser/unit tests, real Home Assistant Store tests, Home Assistant hassfest, and HACS validation. The real Store suite includes rollback/reload coverage with both an active loan and completed lending/return history.
 
 ## Live inventory safety validation
 
@@ -25,7 +25,7 @@ The public DekuDeals JSON export remains undocumented and may change without not
 
 The older `v0.4.24-beta.1` tag points to an earlier commit whose manifest reports `0.4.22`; it does not contain the inventory-persistence and reconciliation fixes. Do not use that tag to validate those fixes.
 
-Beta.2 included the reviewed inventory-persistence, conservative duplicate reconciliation, TheGamesDB cooldown, artwork-refresh coordination, refresh-scoped reconciliation handling, bounded failure diagnostics, and regression-test changes. Initial live Home Assistant OS validation after beta.2 installation confirmed inventory counts persisted across restarts and artwork refreshes, with no unmatched copies, review items, or unexpected lending-history events. The ambiguous duplicate-count-reduction scenario was deliberately not tested against the live collection to avoid altering user data.
+Beta.2 included the reviewed inventory-persistence, conservative duplicate reconciliation, TheGamesDB cooldown, artwork-refresh coordination, refresh-scoped reconciliation handling, bounded failure diagnostics, and regression-test changes. Initial live Home Assistant OS validation after beta.2 installation confirmed inventory counts persisted across restarts and artwork refreshes, with no unmatched copies, review items, or unexpected lending-history events. The ambiguous duplicate-count-reduction scenario was not tested against the production collection at that time; it was later exercised in the separate isolated test entry documented above.
 
 This remains a beta because the public DekuDeals JSON export is undocumented and live validation does not cover every possible collection-change scenario.
 
