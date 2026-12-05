@@ -2,11 +2,13 @@
 
 A Home Assistant custom integration for synchronizing a public DekuDeals collection and tracking physical game copies and loans.
 
-**Latest published release:** [`v0.4.24-beta.4`](https://github.com/kraroed/ha-dekudeals/releases/tag/v0.4.24-beta.4) (beta). This branch prepares the proposed stable `0.4.24` release; it is not published until the release PR is merged and a stable tag is created. Beta.4 includes atomic Home Assistant Store writes with read-back verification before in-memory state is committed; fail-closed handling when persistence cannot be verified; and safer duplicate-resolution fingerprints so explicit user decisions remain stable across refreshes without guessing among multiple candidates.
+**Latest stable release:** [`v0.4.24`](https://github.com/kraroed/ha-dekudeals/releases/tag/v0.4.24). This release includes atomic Home Assistant Store writes with read-back verification before in-memory state is committed; fail-closed handling when persistence cannot be verified; and safer duplicate-resolution fingerprints so explicit user decisions remain stable across refreshes without guessing among multiple candidates.
 
 Beta.4 was validated on main commit `1dadb712559bff84f51756ccbcce25713107ab1b` with Python tests, real Home Assistant Store tests, Home Assistant hassfest, and HACS validation. After publication, the integration was installed through HACS/Marketplace and Home Assistant was restarted. The production collection's controlled baseline and ordinary collection refresh were verified: 85 Switch games, 26 physical copies, 26 games in possession, 0 games lent out, 0 inventory-review items, and 0 lending-history events. The isolated live tests described below were subsequently completed without changing the production Switch inventory.
 
-The stable-release candidate is based on main commit `8b55b944d3f17efe92d7c31f1f3b0b45f0b52557`. The CI workflows run parser/unit tests, real Home Assistant Store tests, Home Assistant hassfest, and HACS validation. The real Store suite includes rollback/reload coverage with both an active loan and completed lending/return history.
+The stable `0.4.24` release is based on main commit `ff1c832f58c776facf872308494cdfd1e940ba74`. All post-merge CI checks passed on that commit: parser/unit tests, real Home Assistant Store tests, Home Assistant hassfest, and HACS validation. The real Store suite includes rollback/reload coverage with both an active loan and completed lending/return history.
+
+After publishing `v0.4.24`, the stable release was installed through HACS/Marketplace and Home Assistant was restarted. The production Switch inventory was verified unchanged: 85 Switch games, 26 physical copies, 26 games in possession, 0 games lent out, 0 inventory-review items, and 0 lending-history events. This is the stable production baseline for subsequent upgrades.
 
 ## Live inventory safety validation
 
